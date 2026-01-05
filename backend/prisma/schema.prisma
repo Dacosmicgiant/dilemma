@@ -1,14 +1,132 @@
 // This is your Prisma schema file,
 // learn more about it in the docs: https://pris.ly/d/prisma-schema
 
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
-  provider = "prisma-client"
+  provider = "prisma-client-js"
   output   = "../src/generated/prisma"
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  password      String?
+  name          String
+  username      String    @unique
+  avatar        String?
+  provider      String?
+  providerId    String?
+
+  // Profile stats
+  currentMode      String  @default("light")  // "light" or "dark"
+  totalLightTime   Int     @default(0)  // in seconds
+  totalDarkTime    Int     @default(0)
+  karmaBalance     Int     @default(0)  // -100 to +100 (negative = too much dark, positive = too much light)
+  longestStreak    Int     @default(0)
+
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  tasks         Task[]
+  habits        Habit[]
+  habitLogs     HabitLog[]
+  timeLogs      TimeLog[]
+  dailyCheckins DailyCheckin[]
+  circuitBreakers CircuitBreaker[]
+}
+
+enum Mode {
+  LIGHT  // Day self - rest, life, balance
+  DARK   // Night self - hustle, work, grind
+}
+
+model Task {
+  id          String    @id @default(uuid())
+  userId      String
+  mode        Mode
+  title       String
+  completed   Boolean   @default(false)
+  priority    Int       @default(0)  // 1-5
+  order       Int       @default(0)
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum HabitType {
+  NEGATIVE  // Bad habits - drains karma
+  POSITIVE  // Good habits - builds karma
+}
+
+model Habit {
+  id           String     @id @default(uuid())
+  userId       String
+  name         String
+  type         HabitType
+  mode         Mode       // Which mode this habit belongs to
+  icon         String?
+  karmaImpact  Int        @default(0)  // How much this affects balance
+  replacements String[]   // Healthy alternatives
+  color        String     @default("#666666")
+  createdAt    DateTime   @default(now())
+
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  logs         HabitLog[]
+
+  @@unique([userId, name])
+}
+
+model HabitLog {
+  id          String   @id @default(uuid())
+  userId      String
+  habitId     String
+  loggedAt    DateTime @default(now())
+  notes       String?
+  karmaChange Int      @default(0)  // Karma gained or lost
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  habit       Habit    @relation(fields: [habitId], references: [id], onDelete: Cascade)
+}
+
+model TimeLog {
+  id          String   @id @default(uuid())
+  userId      String
+  mode        Mode
+  startTime   DateTime
+  endTime     DateTime?
+  duration    Int?     // in seconds
+  energyLevel Int?     // 1-5
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model DailyCheckin {
+  id          String   @id @default(uuid())
+  userId      String
+  date        DateTime @default(now())
+  mode        Mode
+  timeOfDay   String   // "morning" or "evening"
+  mood        Int      // 1-5
+  energy      Int      // 1-5
+  notes       String?
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date, timeOfDay, mode])
+}
+
+model CircuitBreaker {
+  id          String   @id @default(uuid())
+  userId      String
+  mode        Mode     // Which mode to lock (usually DARK)
+  startTime   String   // "22:00"
+  endTime     String   // "06:00"
+  enabled     Boolean  @default(true)
+  message     String   @default("Rest is part of the journey")
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
